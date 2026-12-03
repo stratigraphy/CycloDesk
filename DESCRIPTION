@@ -22,8 +22,8 @@ Encoding: UTF-8
 Depends: R (>= 4.1.0)
 Imports: astrochron, WaverideR (>= 0.6.0), shiny (>= 1.7.0), callr, graphics,
     grDevices, stats, tools, utils
-Suggests: DecomposeR, dtw, jpeg, lomb, png, ragg, readxl, Rssa, testthat (>= 3.0.0), tiff,
-    writexl
+Suggests: DecomposeR, dtw, jpeg, lomb, png, ragg, readxl, Rssa, Strativis,
+    testthat (>= 3.0.0), tiff, writexl
 Remotes: github::stratigraphy/WaverideR
 Config/testthat/edition: 3
 Config/Needs/website: rmarkdown

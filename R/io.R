@@ -2,11 +2,14 @@
 
 # File extensions that CycloDesk reads as data
 cd_data_ext <- function() {
-  c("txt", "csv", "dat", "tsv", "prn", "asc", "xlsx", "xls", "xlsm", "las")
+  c("txt", "csv", "dat", "tsv", "prn", "asc", "xlsx", "xls", "xlsm", "las", "json", "zip")
 }
 
 cd_is_data <- function(f) {
-  tolower(tools::file_ext(f)) %in% cd_data_ext()
+  ext <- tolower(tools::file_ext(f))
+  is_sv_zip <- grepl("(_export|sections)\\.zip$", f, ignore.case = TRUE)
+  ifelse(ext == "json", grepl("\\.strata\\.json$", f, ignore.case = TRUE),
+      ifelse(ext == "zip", is_sv_zip, ext %in% cd_data_ext()))
 }
 
 #' Read a data series file
@@ -40,12 +43,43 @@ read_series <- function(file, col = NULL, sheet = NULL) {
     stop("file not found: ", file, call. = FALSE)
   }
   ext <- tolower(tools::file_ext(file))
-  if (ext %in% c("xlsx", "xls", "xlsm")) {
+  if (ext == "json" || (ext == "zip" && requireNamespace("Strativis", quietly = TRUE))) {
+    if (!requireNamespace("Strativis", quietly = TRUE)) {
+      stop("reading Strativis files needs the package Strativis", call. = FALSE)
+    }
+    sp <- Strativis::read_strata(file)
+    if (!inherits(sp, "strata_project") && is.list(sp) && length(sp) > 0) {
+      sp <- sp[[1]]
+    }
+    d <- Strativis::strata_series(sp, include_curves = TRUE)
+    if ("core_depth" %in% names(d)) {
+      ord <- order(d$core_depth)
+      d <- d[ord, c("core_depth", setdiff(names(d), "core_depth")), drop = FALSE]
+    }
+  } else if (ext %in% c("xlsx", "xls", "xlsm")) {
     d <- cd_read_excel(file, sheet)
   } else if (ext == "las") {
     d <- cd_read_las(file)
   } else {
     d <- cd_read_text(file)
+    # Strativis long-format curves.csv (name, unit, dt, value) -> wide table
+    hl <- tolower(trimws(names(d)))
+    if (all(c("name", "dt", "value") %in% hl) && nrow(d) > 0) {
+      c_nm <- trimws(as.character(d[[match("name", hl)]]))
+      c_dt <- suppressWarnings(as.numeric(sub(",", ".", as.character(d[[match("dt", hl)]]), fixed = TRUE)))
+      c_vl <- suppressWarnings(as.numeric(sub(",", ".", as.character(d[[match("value", hl)]]), fixed = TRUE)))
+      ok <- !is.na(c_nm) & nzchar(c_nm) & is.finite(c_dt) & is.finite(c_vl)
+      xs <- sort(unique(c_dt[ok]))
+      unms <- unique(c_nm[ok])
+      wide <- data.frame(depth = xs, stringsAsFactors = FALSE)
+      for (u in unms) {
+        sel <- ok & c_nm == u
+        col_v <- rep(NA_real_, length(xs))
+        col_v[match(c_dt[sel], xs)] <- c_vl[sel]
+        wide[[u]] <- col_v
+      }
+      d <- wide
+    }
   }
   keep <- logical(ncol(d))
   for (j in seq_len(ncol(d))) {
